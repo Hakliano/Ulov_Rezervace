@@ -1,3 +1,5 @@
+import json
+
 from django.conf import settings
 from django.contrib import messages
 from django.core.paginator import Paginator
@@ -8,8 +10,37 @@ from django.utils.dateparse import parse_datetime
 from django.views.decorators.http import require_http_methods, require_POST
 
 from .hya_client import HyaApiError, detail as hya_detail, meta_statuses, upravit as hya_upravit, vytvorit as hya_vytvorit, zmenit_stav as hya_zmenit_stav
-from .klienti_constants import PROJEKT_HYA, PROJEKT_MODERNIK, PROJEKTY, SYNC_META_HYA, SYNC_META_MODERNIK
-from .klienti_models import KlientHya, KlientModernik, KlientSektor, KlientStavHistorie, KlientSyncMeta
+from .klienti_constants import (
+    PROJEKT_HYA,
+    PROJEKT_MODERNIK,
+    PROJEKT_ULOV_MISTRA,
+    PROJEKTY,
+    SYNC_META_HYA,
+    SYNC_META_MODERNIK,
+)
+from .klienti_models import (
+    KlientHya,
+    KlientModernik,
+    KlientSektor,
+    KlientStavHistorie,
+    KlientSyncMeta,
+    KlientUlovMistra,
+)
+from .klienti_ulov_mistra import (
+    UlovMistraChybaFormulare,
+    ulozit_z_formulare,
+    vytvorit_z_formulare,
+    zmenit_stav as ulov_zmenit_stav,
+)
+from .klienti_ulov_mistra_profese import SEKTOR_NAZEV_MAX_LENGTH, nacti_vsechny_profese
+from .klienti_ulov_mistra_import import (
+    UKAZKA_CHYB,
+    UKAZKA_DUPLICIT,
+    potvrdit_import,
+    smazat_staging,
+    ulozit_staging,
+    validuj_import_json,
+)
 from .klienti_hya_merge import hya_patch_z_formulare
 from .klienti_merge import modernik_patch_z_formulare
 from .obchodni_stavy import kanon_do_hya_api, kanon_do_modernik, stavy_spolecne_pro_ui
@@ -21,11 +52,13 @@ from .klienti_sync import (
 )
 from .sync_lock import SyncAlreadyRunning, sync_file_lock
 from .modernik_client import ModernikApiError, detail as api_detail, meta as api_meta, upravit as api_upravit, vytvorit as api_vytvorit, zmenit_stav as api_zmenit_stav
-from .kalendar_services import klient_udalosti_hya, klient_udalosti_modernik
+from .kalendar_services import klient_udalosti_hya, klient_udalosti_modernik, klient_udalosti_ulov_mistra
 from .views import login_required_view
 
 
 def _crm_zapis_povolen(projekt: str) -> bool:
+    if projekt == PROJEKT_ULOV_MISTRA:
+        return True
     if projekt == PROJEKT_HYA:
         return bool(getattr(settings, 'POSTAK_HYA_CRM_WRITE', False))
     if projekt == PROJEKT_MODERNIK:
@@ -49,9 +82,19 @@ def _kdo(request):
     return (request.user.get_full_name() or request.user.get_username() or '')[:120]
 
 
+def _ulov_form_kontext(sektor_nazev_initial=''):
+    return {
+        'ulov_profese_napoveda': nacti_vsechny_profese(),
+        'ulov_sektor_nazev_max': SEKTOR_NAZEV_MAX_LENGTH,
+        'ulov_sektor_nazev_initial': sektor_nazev_initial,
+    }
+
+
 def _lokal(projekt, pk):
     if projekt == PROJEKT_HYA:
         return get_object_or_404(KlientHya, pk=pk)
+    if projekt == PROJEKT_ULOV_MISTRA:
+        return get_object_or_404(KlientUlovMistra, pk=pk)
     return get_object_or_404(KlientModernik, pk=pk)
 
 
@@ -111,7 +154,7 @@ def _conflict_hya(request, exc):
 
 def _load_stavy(projekt, _stavy_mod, _stavy_hya):
     spolecne = stavy_spolecne_pro_ui()
-    if projekt in (PROJEKT_MODERNIK, PROJEKT_HYA, ''):
+    if projekt in (PROJEKT_MODERNIK, PROJEKT_HYA, PROJEKT_ULOV_MISTRA, ''):
         return spolecne
     return spolecne
 
@@ -199,6 +242,36 @@ def _collect_rows(projekt, q, stav, sektor, mesto=''):
                 'mesto': '',
                 'remote_upraveno': k.remote_upraveno,
             })
+    if projekt in ('', PROJEKT_ULOV_MISTRA):
+        qs = KlientUlovMistra.objects.all()
+        if q:
+            qs = qs.filter(
+                Q(jmeno__icontains=q)
+                | Q(email__icontains=q)
+                | Q(telefon__icontains=q)
+                | Q(ico__icontains=q)
+                | Q(sektor_nazev__icontains=q)
+                | Q(mesto__icontains=q)
+            )
+        if stav:
+            qs = qs.filter(stav=stav)
+        if mesto:
+            qs = qs.filter(mesto__icontains=mesto)
+        for k in qs:
+            rows.append({
+                'projekt': PROJEKT_ULOV_MISTRA,
+                'projekt_label': PROJEKT_MAP[PROJEKT_ULOV_MISTRA],
+                'pk': k.pk,
+                'jmeno': k.jmeno,
+                'email': k.email,
+                'telefon': k.telefon,
+                'web': k.web,
+                'stav': k.stav,
+                'stav_label': k.stav_label,
+                'extra': k.sektor_nazev,
+                'mesto': (k.mesto or '').strip(),
+                'remote_upraveno': k.upraveno,
+            })
     rows.sort(key=lambda r: r['remote_upraveno'], reverse=True)
     return rows
 
@@ -206,7 +279,7 @@ def _collect_rows(projekt, q, stav, sektor, mesto=''):
 @login_required_view
 def klienti_seznam(request):
     projekt = (request.GET.get('projekt') or '').strip()
-    if projekt not in ('', PROJEKT_MODERNIK, PROJEKT_HYA):
+    if projekt not in ('', PROJEKT_MODERNIK, PROJEKT_HYA, PROJEKT_ULOV_MISTRA):
         projekt = ''
     q = (request.GET.get('q') or '').strip()
     stav = (request.GET.get('stav') or '').strip()
@@ -283,15 +356,24 @@ def klienti_sync_hya(request):
 @require_http_methods(['GET', 'POST'])
 def klient_novy(request):
     projekt = (request.GET.get('projekt') or request.POST.get('projekt') or PROJEKT_MODERNIK).strip()
-    if projekt not in (PROJEKT_MODERNIK, PROJEKT_HYA):
+    if projekt not in (PROJEKT_MODERNIK, PROJEKT_HYA, PROJEKT_ULOV_MISTRA):
         projekt = PROJEKT_MODERNIK
     stavy_mod, stavy_hya, sektory = _fetch_meta()
-    stavy = stavy_mod if projekt == PROJEKT_MODERNIK else stavy_hya
+    if projekt == PROJEKT_MODERNIK:
+        stavy = stavy_mod
+    elif projekt == PROJEKT_HYA:
+        stavy = stavy_hya
+    else:
+        stavy = stavy_spolecne_pro_ui()
     initial = {'projekt': projekt}
     if request.method == 'POST':
         if not _crm_zapis_povolen(projekt):
             return _odmitnout_zapis(request, projekt)
         try:
+            if projekt == PROJEKT_ULOV_MISTRA:
+                klient = vytvorit_z_formulare(request.POST)
+                messages.success(request, 'Klient je založený v ULOV MISTRA.')
+                return redirect('klient_detail', projekt=projekt, pk=klient.pk)
             if projekt == PROJEKT_HYA:
                 stav_api = kanon_do_hya_api(request.POST.get('stav', '') or 'lead_pred_webu')
                 body = {
@@ -329,10 +411,13 @@ def klient_novy(request):
                 resp = api_vytvorit(body)
                 klient = _apply_modernik(request, resp, 'Klient je založený v Moderníku.')
             return redirect('klient_detail', projekt=projekt, pk=klient.pk)
+        except UlovMistraChybaFormulare as exc:
+            messages.error(request, str(exc))
+            initial = request.POST.dict()
         except (ModernikApiError, HyaApiError) as exc:
             messages.error(request, str(exc))
             initial = request.POST.dict()
-    return render(request, 'klienti_form.html', {
+    ctx = {
         'novy': True,
         'klient': None,
         'initial': initial,
@@ -340,7 +425,10 @@ def klient_novy(request):
         'sektory': sektory,
         'projekt': projekt,
         'projekty': PROJEKTY,
-    })
+    }
+    if projekt == PROJEKT_ULOV_MISTRA:
+        ctx.update(_ulov_form_kontext(initial.get('sektor_nazev', '')))
+    return render(request, 'klienti_form.html', ctx)
 
 
 @login_required_view
@@ -354,11 +442,20 @@ def klient_detail(request, projekt, pk):
     lokal = _lokal(projekt, pk)
     historie = []
     stavy_mod, stavy_hya, sektory = _fetch_meta()
-    stavy = stavy_mod if projekt == PROJEKT_MODERNIK else stavy_hya
+    stavy = stavy_mod if projekt == PROJEKT_MODERNIK else (stavy_hya if projekt == PROJEKT_HYA else stavy_spolecne_pro_ui())
     if request.method == 'POST':
         if not _crm_zapis_povolen(projekt):
             return _odmitnout_zapis(request, projekt)
         try:
+            if projekt == PROJEKT_ULOV_MISTRA:
+                try:
+                    if ulozit_z_formulare(lokal, request.POST, kdo=_kdo(request)):
+                        messages.success(request, 'Uloženo v ULOV MISTRA.')
+                    else:
+                        messages.info(request, 'Žádná změna k uložení.')
+                    return redirect('klient_detail', projekt=projekt, pk=lokal.pk)
+                except UlovMistraChybaFormulare as exc:
+                    messages.error(request, str(exc))
             if projekt == PROJEKT_HYA:
                 patch, expected = hya_patch_z_formulare(lokal, request.POST)
                 if not patch:
@@ -391,6 +488,19 @@ def klient_detail(request, projekt, pk):
         except HyaApiError as exc:
             _conflict_hya(request, exc)
             lokal.refresh_from_db()
+    if projekt == PROJEKT_ULOV_MISTRA:
+        kal_udalosti = klient_udalosti_ulov_mistra(lokal)
+        ctx = {
+            'klient': lokal,
+            'projekt': projekt,
+            'projekt_label': PROJEKT_MAP[projekt],
+            'historie': lokal.stav_historie.all(),
+            'stavy': stavy,
+            'sektory': sektory,
+            'kalendar_udalosti': kal_udalosti,
+        }
+        ctx.update(_ulov_form_kontext(lokal.sektor_nazev))
+        return render(request, 'klienti_detail.html', ctx)
     if projekt == PROJEKT_MODERNIK:
         try:
             resp = api_detail(lokal.remote_id)
@@ -431,7 +541,10 @@ def klient_stav(request, projekt, pk):
         return _odmitnout_zapis(request, projekt)
     stav = (request.POST.get('stav') or '').strip()
     try:
-        if projekt == PROJEKT_HYA:
+        if projekt == PROJEKT_ULOV_MISTRA:
+            ulov_zmenit_stav(lokal, stav, kdo=_kdo(request))
+            messages.success(request, 'Stav uložen v ULOV MISTRA.')
+        elif projekt == PROJEKT_HYA:
             stav_api = kanon_do_hya_api(stav)
             resp = hya_zmenit_stav(
                 lokal.remote_id,
@@ -460,3 +573,81 @@ def klient_stav(request, projekt, pk):
     qs = request.POST.get('back_qs', '')
     url = reverse('klienti')
     return redirect(f'{url}?{qs}' if qs else url)
+
+
+SESSION_ULOV_IMPORT = 'ulov_mistra_import_token'
+
+
+@login_required_view
+@require_http_methods(['GET', 'POST'])
+def klienti_import_ulov_mistra(request):
+    if request.method == 'GET':
+        old = request.session.get(SESSION_ULOV_IMPORT)
+        if old:
+            smazat_staging(old)
+            request.session.pop(SESSION_ULOV_IMPORT, None)
+        return render(request, 'klienti_import_ulov_mistra.html', {'faze': 'upload'})
+
+    akce = (request.POST.get('akce') or 'nahrat').strip()
+    if akce == 'zrusit':
+        token = request.session.pop(SESSION_ULOV_IMPORT, None)
+        if token:
+            smazat_staging(token)
+        messages.info(request, 'Import zrušen.')
+        return redirect('klienti')
+
+    if akce == 'potvrdit':
+        token = request.session.get(SESSION_ULOV_IMPORT)
+        if not token:
+            messages.error(request, 'Chybí náhled importu — nahrajte soubor znovu.')
+            return redirect('klienti_import_ulov_mistra')
+        vysledek = potvrdit_import(token)
+        request.session.pop(SESSION_ULOV_IMPORT, None)
+        if not vysledek.get('ok'):
+            messages.error(request, vysledek.get('error', 'Import se nepodařil.'))
+            return redirect('klienti_import_ulov_mistra')
+        stats = vysledek.get('stats') or {}
+        messages.success(
+            request,
+            'Import ULOV MISTRA dokončen: '
+            f'{vysledek.get("vytvoreno", 0)} nových, '
+            f'{stats.get("duplicitni", 0)} duplicitních, '
+            f'{stats.get("chybne", 0)} chybných '
+            f'(z {stats.get("radky_celkem", 0)} řádků).',
+        )
+        return redirect('klienti')
+
+    soubor = request.FILES.get('soubor')
+    if not soubor:
+        messages.error(request, 'Vyberte soubor JSON.')
+        return redirect('klienti_import_ulov_mistra')
+    if soubor.size > 15 * 1024 * 1024:
+        messages.error(request, 'Soubor je příliš velký (max. 15 MB).')
+        return redirect('klienti_import_ulov_mistra')
+    try:
+        raw = soubor.read().decode('utf-8-sig')
+        data = json.loads(raw)
+    except UnicodeDecodeError:
+        messages.error(request, 'Soubor není v kódování UTF-8.')
+        return redirect('klienti_import_ulov_mistra')
+    except json.JSONDecodeError as exc:
+        messages.error(request, f'Neplatný JSON: {exc}')
+        return redirect('klienti_import_ulov_mistra')
+
+    vysledek = validuj_import_json(data)
+    if vysledek.chyba_struktury:
+        messages.error(request, vysledek.chyba_struktury)
+        return redirect('klienti_import_ulov_mistra')
+
+    old = request.session.pop(SESSION_ULOV_IMPORT, None)
+    if old:
+        smazat_staging(old)
+    token = ulozit_staging(vysledek)
+    request.session[SESSION_ULOV_IMPORT] = token
+
+    return render(request, 'klienti_import_ulov_mistra.html', {
+        'faze': 'nahled',
+        'validace': vysledek,
+        'ukazka_chyb': vysledek.chybne[:UKAZKA_CHYB],
+        'ukazka_duplicit': vysledek.duplicitni[:UKAZKA_DUPLICIT],
+    })

@@ -6,7 +6,7 @@
   <span class="muted">{{ projekt_label }}</span>
   <a class="btn secondary" href="{% url 'klienti' %}">Zpět</a>
 </div>
-<section class="card narrow">
+<section class="card {% if projekt == 'ulov_mistra' %}ulov-klient-form{% else %}narrow{% endif %}">
   <form method="post">
     {% csrf_token %}
     <div class="field"><label for="jmeno">Jméno / firma</label><input id="jmeno" name="jmeno" value="{{ klient.jmeno }}" required></div>
@@ -16,7 +16,15 @@
     <div class="field"><label for="email">E-mail</label><input id="email" name="email" type="email" value="{{ klient.email }}" {% if projekt == 'modernik' %}required{% endif %}></div>
     <div class="field"><label for="telefon">Telefon</label><input id="telefon" name="telefon" value="{{ klient.telefon }}"></div>
     <div class="field"><label for="web">Web</label><input id="web" name="web" value="{{ klient.web }}"></div>
-    {% if projekt == 'modernik' %}
+    {% if projekt == 'ulov_mistra' %}
+    <div class="field"><label for="ico">IČO</label><input id="ico" name="ico" value="{{ klient.ico }}"></div>
+    <div class="field"><label for="mesto">Město</label><input id="mesto" name="mesto" value="{{ klient.mesto|default_if_none:'' }}"></div>
+    <div class="field"><label for="cast_obce">Část obce</label><input id="cast_obce" name="cast_obce" value="{{ klient.cast_obce|default_if_none:'' }}"></div>
+    <div class="field field-full"><label for="adresa">Adresa</label><textarea id="adresa" name="adresa" rows="2">{{ klient.adresa }}</textarea></div>
+    <div class="field"><label for="latitude">Zeměpisná šířka</label><input id="latitude" name="latitude" value="{% if klient.latitude is not None %}{{ klient.latitude }}{% endif %}"></div>
+    <div class="field"><label for="longitude">Zeměpisná délka</label><input id="longitude" name="longitude" value="{% if klient.longitude is not None %}{{ klient.longitude }}{% endif %}"></div>
+    {% include "klienti_ulov_profese_widget.html" with ulov_sektor_nazev_initial=klient.sektor_nazev %}
+    {% elif projekt == 'modernik' %}
     <div class="field"><label for="ico">IČO</label><input id="ico" name="ico" value="{{ klient.ico }}"></div>
     <div class="field"><label for="mesto">Město</label><input id="mesto" name="mesto" value="{{ klient.mesto|default_if_none:'' }}"></div>
     <div class="field"><label for="cast_obce">Část obce</label><input id="cast_obce" name="cast_obce" value="{{ klient.cast_obce|default_if_none:'' }}"></div>
@@ -49,13 +57,13 @@
       </select>
     </div>
     {% endif %}
-    <div class="field"><label for="poznamka">Poznámka</label><textarea id="poznamka" name="poznamka" rows="3">{{ klient.poznamka }}</textarea></div>
+    <div class="field {% if projekt == 'ulov_mistra' %}field-full{% endif %}"><label for="poznamka">Poznámka</label><textarea id="poznamka" name="poznamka" rows="{% if projekt == 'ulov_mistra' %}5{% else %}3{% endif %}">{{ klient.poznamka }}</textarea></div>
     <div class="field"><label for="stav">Status</label>
       <select id="stav" name="stav">
         {% for s in stavy %}<option value="{{ s.kod }}" {% if klient.stav == s.kod %}selected{% endif %}>{{ s.label }}</option>{% endfor %}
       </select>
     </div>
-    <p class="muted">Upraveno ve zdroji: {{ klient.remote_upraveno|date:"d.m.Y H:i" }}</p>
+    <p class="muted">{% if projekt == 'ulov_mistra' %}Upraveno v Pošťáku{% else %}Upraveno ve zdroji{% endif %}: {{ klient.remote_upraveno|date:"d.m.Y H:i" }}</p>
     <button class="btn" type="submit">Uložit</button>
   </form>
 </section>
@@ -71,7 +79,7 @@
 {% endif %}
 {% if historie %}
 <section class="card">
-  <h2>Historie stavů (Moderník)</h2>
+  <h2>Historie stavů{% if projekt == 'ulov_mistra' %} (ULOV MISTRA){% else %} (Moderník){% endif %}</h2>
   <ul class="compact">
     {% for h in historie %}
     <li>{{ h.kdy|date:"d.m.Y H:i" }} — {{ h.stav_label|default:h.stav }}{% if h.kdo %} ({{ h.kdo }}){% endif %}</li>

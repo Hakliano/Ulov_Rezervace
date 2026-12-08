@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}Import JSON — ULOV MISTRA · Pošťák{% endblock %}
+{% block content %}
+<div class="row">
+  <h1>Import JSON — ULOV MISTRA</h1>
+  <a class="btn secondary" href="{% url 'klienti' %}">Zpět na klienty</a>
+</div>
+{% if faze == 'upload' %}
+<section class="card narrow">
+  <p class="muted">Soubor musí obsahovat kontakty s přesně 12 poli exportu ULOV LEADS. Duplicity se kontrolují pouze v rámci ULOV MISTRA.</p>
+  <form method="post" enctype="multipart/form-data">
+    {% csrf_token %}
+    <input type="hidden" name="akce" value="nahrat">
+    <div class="field">
+      <label for="soubor">Soubor JSON</label>
+      <input id="soubor" name="soubor" type="file" accept=".json,application/json" required>
+    </div>
+    <button class="btn" type="submit">Ověřit a zobrazit náhled</button>
+  </form>
+</section>
+{% else %}
+<section class="card">
+  <h2>Souhrn validace</h2>
+  <ul class="compact">
+    <li>Řádků celkem: <strong>{{ validace.radky_celkem }}</strong></li>
+    <li>Nových k importu: <strong>{{ validace.nove|length }}</strong></li>
+    <li>Duplicitních (přeskočí se): <strong>{{ validace.duplicitni|length }}</strong></li>
+    <li>Chybných: <strong>{{ validace.chybne|length }}</strong></li>
+  </ul>
+  {% if ukazka_duplicit %}
+  <h3>Ukázka duplicit</h3>
+  <ul class="compact muted">
+    {% for r in ukazka_duplicit %}
+    <li>#{{ r.poradi }} {{ r.jmeno }} — {{ r.duvod }}</li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+  {% if ukazka_chyb %}
+  <h3>Ukázka chyb</h3>
+  <ul class="compact warn">
+    {% for r in ukazka_chyb %}
+    <li>#{{ r.poradi }} {{ r.jmeno }} — {{ r.duvod }}</li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+  <form method="post" class="card-actions">
+    {% csrf_token %}
+    <button class="btn" type="submit" name="akce" value="potvrdit" {% if not validace.nove %}disabled{% endif %}>Potvrdit import ({{ validace.nove|length }} nových)</button>
+    <button class="btn secondary" type="submit" name="akce" value="zrusit">Zrušit</button>
+  </form>
+</section>
+{% endif %}
+{% endblock %}

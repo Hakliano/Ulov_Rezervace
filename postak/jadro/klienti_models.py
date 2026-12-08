@@ -80,3 +80,49 @@ class KlientStavHistorie(models.Model):
 
     class Meta:
         ordering = ['-kdy']
+
+
+class KlientUlovMistra(models.Model):
+    """Potenciální klient ULOV MISTRA — pouze v Pošťáku (bez externí synchronizace)."""
+
+    jmeno = models.CharField(max_length=200, db_index=True)
+    email = models.EmailField(max_length=254, blank=True, default='', db_index=True)
+    telefon = models.CharField(max_length=200, blank=True, default='')
+    web = models.CharField(max_length=400, blank=True, default='')
+    adresa = models.TextField(blank=True, default='')
+    mesto = models.CharField(max_length=120, blank=True, default='', db_index=True)
+    cast_obce = models.CharField(max_length=120, blank=True, default='')
+    latitude = models.DecimalField(max_digits=10, decimal_places=7, null=True, blank=True)
+    longitude = models.DecimalField(max_digits=10, decimal_places=7, null=True, blank=True)
+    ico = models.CharField(max_length=20, blank=True, default='')
+    sektor_nazev = models.CharField(max_length=500, blank=True, default='')
+    poznamka = models.TextField(blank=True, default='')
+    stav = models.CharField(max_length=32, db_index=True)
+    stav_label = models.CharField(max_length=80, blank=True, default='')
+    vytvoreno = models.DateTimeField(auto_now_add=True)
+    upraveno = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-upraveno']
+        verbose_name = 'klient ULOV MISTRA'
+        verbose_name_plural = 'klienti ULOV MISTRA'
+
+    @property
+    def remote_upraveno(self):
+        return self.upraveno
+
+
+class KlientUlovMistraStavHistorie(models.Model):
+    klient = models.ForeignKey(
+        KlientUlovMistra,
+        on_delete=models.CASCADE,
+        related_name='stav_historie',
+    )
+    stav = models.CharField(max_length=32)
+    stav_pred = models.CharField(max_length=32, blank=True, default='')
+    stav_label = models.CharField(max_length=80, blank=True, default='')
+    kdo = models.CharField(max_length=120, blank=True, default='')
+    kdy = models.DateTimeField()
+
+    class Meta:
+        ordering = ['-kdy']

@@ -32,6 +32,7 @@ urlpatterns = [
     path('klienti/', klienti_views.klienti_seznam, name='klienti'),
     path('klienti/sync/modernik/', klienti_views.klienti_sync_modernik, name='klienti_sync_modernik'),
     path('klienti/sync/hya/', klienti_views.klienti_sync_hya, name='klienti_sync_hya'),
+    path('klienti/import/ulov-mistra/', klienti_views.klienti_import_ulov_mistra, name='klienti_import_ulov_mistra'),
     path('klienti/novy/', klienti_views.klient_novy, name='klient_novy'),
     path('klienti/<int:pk>/', klienti_views.klient_detail_redirect, name='klient_detail_legacy'),
     path('klienti/<slug:projekt>/<int:pk>/', klienti_views.klient_detail, name='klient_detail'),

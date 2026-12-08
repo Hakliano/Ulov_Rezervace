@@ -14,10 +14,11 @@
       <button type="submit" class="btn secondary" id="klienti-sync-hya-btn">SYNCHRONIZOVAT HYA</button>
     </form>
     <a class="btn" href="{% url 'klient_novy' %}">Nový klient</a>
+    <a class="btn secondary" href="{% url 'klienti_import_ulov_mistra' %}">Import JSON – ULOV MISTRA</a>
   </div>
 </div>
-{% if prazdna_cache %}
-<p class="muted">Lokální cache je prázdná — spusťte synchronizaci.</p>
+{% if prazdna_cache and filtry.projekt != 'ulov_mistra' %}
+<p class="muted">Cache Moderníku a HereYouAre je prázdná — u těchto projektů spusťte synchronizaci. Kontakty ULOV MISTRA se načítají importem nebo ručním založením.</p>
 {% endif %}
 <div class="sync-meta-grid muted small">
   <div>Moderník — poslední sync: {% if sync_mod and sync_mod.posledni_delta %}{{ sync_mod.posledni_delta|date:"d.m.Y H:i" }}{% else %}—{% endif %}{% if sync_mod and sync_mod.posledni_chyba %}<span class="warn block">{{ sync_mod.posledni_chyba }}</span>{% endif %}</div>
@@ -43,7 +44,7 @@
         {% for s in stavy %}<option value="{{ s.kod }}" {% if filtry.stav == s.kod %}selected{% endif %}>{{ s.label }}</option>{% endfor %}
       </select>
     </div>
-    {% if filtry.projekt != 'hya' %}
+    {% if filtry.projekt != 'hya' and filtry.projekt != 'ulov_mistra' %}
     <div class="field"><label for="sektor">Sektor (Moderník)</label>
       <select id="sektor" name="sektor">
         <option value="">— vše —</option>

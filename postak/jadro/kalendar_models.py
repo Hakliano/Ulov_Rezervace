@@ -45,6 +45,13 @@ class KalendarUdalost(models.Model):
         blank=True,
         related_name='kalendar_udalosti',
     )
+    klient_ulov_mistra = models.ForeignKey(
+        'jadro.KlientUlovMistra',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='kalendar_udalosti',
+    )
     hotovo = models.BooleanField(default=False)
     vytvoreno = models.DateTimeField(auto_now_add=True)
     upraveno = models.DateTimeField(auto_now=True)

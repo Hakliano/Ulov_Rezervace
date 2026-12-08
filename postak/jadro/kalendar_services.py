@@ -15,7 +15,7 @@ def muze_editovat(user, udalost: KalendarUdalost) -> bool:
 
 def queryset_pro_uzivatele(user, *, filtr_uzivatel=None):
     qs = KalendarUdalost.objects.select_related(
-        'prirazeny', 'klient_modernik', 'klient_hya',
+        'prirazeny', 'klient_modernik', 'klient_hya', 'klient_ulov_mistra',
     )
     if filtr_uzivatel == 'me':
         qs = qs.filter(prirazeny=user)
@@ -102,7 +102,7 @@ def dnesni_program(user):
             typ__in=[KalendarUdalost.TYP_SCHUZKA, KalendarUdalost.TYP_TELEFONAT],
             zacatek__lt=end,
             konec__gte=start,
-        ).select_related('klient_modernik', 'klient_hya').order_by('zacatek')
+        ).select_related('klient_modernik', 'klient_hya', 'klient_ulov_mistra').order_by('zacatek')
     )
 
 
@@ -114,7 +114,7 @@ def moje_ukoly(user, limit=8):
             typ=KalendarUdalost.TYP_UKOL,
             hotovo=False,
         )
-        .select_related('klient_modernik', 'klient_hya')
+        .select_related('klient_modernik', 'klient_hya', 'klient_ulov_mistra')
         .order_by('konec', 'zacatek')
     )
     po_terminu = qs.filter(konec__lt=now).count()
@@ -129,19 +129,25 @@ def klient_udalosti_hya(klient):
     return KalendarUdalost.objects.filter(klient_hya=klient).select_related('prirazeny')[:20]
 
 
+def klient_udalosti_ulov_mistra(klient):
+    return KalendarUdalost.objects.filter(klient_ulov_mistra=klient).select_related('prirazeny')[:20]
+
+
 def aktivni_uzivatele():
     return User.objects.filter(is_active=True).order_by('first_name', 'username')
 
 
 def klient_volby():
-    from .klienti_constants import PROJEKT_HYA, PROJEKT_MODERNIK
-    from .klienti_models import KlientHya, KlientModernik
+    from .klienti_constants import PROJEKT_HYA, PROJEKT_MODERNIK, PROJEKT_ULOV_MISTRA
+    from .klienti_models import KlientHya, KlientModernik, KlientUlovMistra
 
     volby = [('', '— bez klienta —')]
     for k in KlientModernik.objects.order_by('jmeno')[:500]:
         volby.append((f'{PROJEKT_MODERNIK}:{k.pk}', f'Moderník — {k.jmeno}'))
     for k in KlientHya.objects.order_by('jmeno')[:500]:
         volby.append((f'{PROJEKT_HYA}:{k.pk}', f'HereYouAre — {k.jmeno}'))
+    for k in KlientUlovMistra.objects.order_by('jmeno')[:500]:
+        volby.append((f'{PROJEKT_ULOV_MISTRA}:{k.pk}', f'ULOV MISTRA — {k.jmeno}'))
     return volby
 
 

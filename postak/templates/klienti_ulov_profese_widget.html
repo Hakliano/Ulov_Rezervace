@@ -1,0 +1,148 @@
+<div class="field field-full profese-widget" data-max-length="{{ ulov_sektor_nazev_max }}">
+  <label for="profese-input">Profese</label>
+  <input type="hidden" name="sektor_nazev" id="sektor_nazev" value="{{ ulov_sektor_nazev_initial|default:'' }}">
+  <div class="profese-tags" id="profese-tags" aria-live="polite"></div>
+  <div class="profese-combo">
+    <input type="text" id="profese-input" class="profese-input" autocomplete="off" placeholder="Začněte psát nebo vyberte z nabídky…">
+    <ul class="profese-suggestions" id="profese-suggestions" hidden></ul>
+  </div>
+  <p class="muted small" id="profese-counter"></p>
+  <p class="warn small" id="profese-limit-warn" hidden>
+    Překročen limit {{ ulov_sektor_nazev_max }} znaků pro profese. Zkraťte výběr — hodnota se nezkracuje automaticky.
+  </p>
+</div>
+{{ ulov_profese_napoveda|json_script:"profese-napoveda-data" }}
+<script>
+(function () {
+  var widget = document.querySelector('.profese-widget');
+  if (!widget) return;
+  var maxLen = parseInt(widget.getAttribute('data-max-length') || '500', 10);
+  var hidden = document.getElementById('sektor_nazev');
+  var tagsEl = document.getElementById('profese-tags');
+  var input = document.getElementById('profese-input');
+  var list = document.getElementById('profese-suggestions');
+  var counter = document.getElementById('profese-counter');
+  var warn = document.getElementById('profese-limit-warn');
+  var dataEl = document.getElementById('profese-napoveda-data');
+  var napoveda = [];
+  try { napoveda = JSON.parse(dataEl.textContent || '[]'); } catch (e) { napoveda = []; }
+
+  function bezDiakritiky(s) {
+    return (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  }
+  function klic(s) { return bezDiakritiky(s).trim().toLowerCase(); }
+  function rozdel(text) {
+    return (text || '').split(',').map(function (p) { return p.trim(); }).filter(Boolean);
+  }
+  function seraditUnikatni(pole) {
+    var seen = {};
+    var out = [];
+    pole.forEach(function (p) {
+      var k = klic(p);
+      if (!k || seen[k]) return;
+      seen[k] = true;
+      out.push(p.trim());
+    });
+    return out;
+  }
+  var vybrane = seraditUnikatni(rozdel(hidden.value));
+
+  function hodnotaRetezec() { return vybrane.join(', '); }
+  function aktualizujHidden() { hidden.value = hodnotaRetezec(); }
+  function delka() { return hodnotaRetezec().length; }
+
+  function aktualizujPocitadlo() {
+    var d = delka();
+    counter.textContent = d + ' / ' + maxLen + ' znaků';
+    var prekroceno = d > maxLen;
+    warn.hidden = !prekroceno;
+    counter.classList.toggle('warn', prekroceno);
+  }
+
+  function vykresliTagy() {
+    tagsEl.innerHTML = '';
+    vybrane.forEach(function (profese, idx) {
+      var span = document.createElement('span');
+      span.className = 'profese-tag';
+      span.textContent = profese + ' ';
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'profese-tag-remove';
+      btn.setAttribute('aria-label', 'Odebrat ' + profese);
+      btn.textContent = '×';
+      btn.addEventListener('click', function () {
+        vybrane.splice(idx, 1);
+        sync();
+      });
+      span.appendChild(btn);
+      tagsEl.appendChild(span);
+    });
+  }
+
+  function sync() {
+    aktualizujHidden();
+    vykresliTagy();
+    aktualizujPocitadlo();
+    filtrujNapovedu();
+  }
+
+  function pridatProfesi(text) {
+    var p = (text || '').trim();
+    if (!p) return;
+    var k = klic(p);
+    if (vybrane.some(function (v) { return klic(v) === k; })) return;
+    vybrane.push(p);
+    sync();
+    input.value = '';
+    list.hidden = true;
+  }
+
+  function filtrujNapovedu() {
+    var q = klic(input.value);
+    var pouzite = {};
+    vybrane.forEach(function (v) { pouzite[klic(v)] = true; });
+    var shody = napoveda.filter(function (p) {
+      if (pouzite[klic(p)]) return false;
+      if (!q) return true;
+      return klic(p).indexOf(q) !== -1;
+    }).slice(0, 12);
+    list.innerHTML = '';
+    shody.forEach(function (p) {
+      var li = document.createElement('li');
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = p;
+      b.addEventListener('mousedown', function (e) { e.preventDefault(); pridatProfesi(p); });
+      li.appendChild(b);
+      list.appendChild(li);
+    });
+    list.hidden = shody.length === 0;
+  }
+
+  input.addEventListener('input', filtrujNapovedu);
+  input.addEventListener('focus', filtrujNapovedu);
+  input.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      pridatProfesi(input.value);
+    }
+  });
+  document.addEventListener('click', function (e) {
+    if (!widget.contains(e.target)) list.hidden = true;
+  });
+
+  var form = widget.closest('form');
+  if (form) {
+    form.addEventListener('submit', function (e) {
+      aktualizujHidden();
+      if (delka() > maxLen) {
+        e.preventDefault();
+        warn.hidden = false;
+        warn.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
+    });
+  }
+
+  sync();
+})();
+</script>

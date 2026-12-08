@@ -170,6 +170,14 @@ class EmailKonceptPriloha(models.Model):
 
 from .chat_models import ChatZprava  # noqa: E402,F401
 from .kalendar_models import KalendarUdalost  # noqa: E402,F401
-from .klienti_models import KlientHya, KlientModernik, KlientSektor, KlientStavHistorie, KlientSyncMeta  # noqa: E402,F401
+from .klienti_models import (  # noqa: E402,F401
+    KlientHya,
+    KlientModernik,
+    KlientSektor,
+    KlientStavHistorie,
+    KlientSyncMeta,
+    KlientUlovMistra,
+    KlientUlovMistraStavHistorie,
+)
 from .dokumentace_models import DokumentSlozka, DokumentSoubor  # noqa: E402,F401
 from .user_credentials_models import OdeslaniPrihlasovacich  # noqa: E402,F401

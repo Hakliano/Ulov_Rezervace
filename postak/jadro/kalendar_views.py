@@ -23,8 +23,8 @@ from .kalendar_services import (
     rozparsovat_klient,
     tyden_rozsah,
 )
-from .klienti_constants import PROJEKT_HYA, PROJEKT_MODERNIK
-from .klienti_models import KlientHya, KlientModernik
+from .klienti_constants import PROJEKT_HYA, PROJEKT_MODERNIK, PROJEKT_ULOV_MISTRA
+from .klienti_models import KlientHya, KlientModernik, KlientUlovMistra
 from .views import login_required_view
 
 
@@ -48,6 +48,8 @@ def _klient_vyber(udalost):
         return f'{PROJEKT_MODERNIK}:{udalost.klient_modernik_id}'
     if udalost and udalost.klient_hya_id:
         return f'{PROJEKT_HYA}:{udalost.klient_hya_id}'
+    if udalost and udalost.klient_ulov_mistra_id:
+        return f'{PROJEKT_ULOV_MISTRA}:{udalost.klient_ulov_mistra_id}'
     return ''
 
 
@@ -65,10 +67,13 @@ def _bind_klient(udalost, klic):
     projekt, pk = rozparsovat_klient(klic)
     udalost.klient_modernik = None
     udalost.klient_hya = None
+    udalost.klient_ulov_mistra = None
     if projekt == PROJEKT_MODERNIK and pk:
         udalost.klient_modernik = get_object_or_404(KlientModernik, pk=pk)
     elif projekt == PROJEKT_HYA and pk:
         udalost.klient_hya = get_object_or_404(KlientHya, pk=pk)
+    elif projekt == PROJEKT_ULOV_MISTRA and pk:
+        udalost.klient_ulov_mistra = get_object_or_404(KlientUlovMistra, pk=pk)
 
 
 def _validate_interval(zacatek, konec):

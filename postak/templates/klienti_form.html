@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Nový klient · Pošťák{% endblock %}
 {% block content %}
-<section class="card narrow">
+<section class="card {% if projekt == 'ulov_mistra' %}ulov-klient-form{% else %}narrow{% endif %}">
   <h1>Nový potenciální klient</h1>
   <form method="post">
     {% csrf_token %}
@@ -19,7 +19,15 @@
     <div class="field"><label for="email">E-mail</label><input id="email" name="email" type="email" value="{{ initial.email }}" {% if projekt == 'modernik' %}required{% endif %}></div>
     <div class="field"><label for="telefon">Telefon</label><input id="telefon" name="telefon" value="{{ initial.telefon }}"></div>
     <div class="field"><label for="web">Web</label><input id="web" name="web" value="{{ initial.web }}"></div>
-    {% if projekt == 'modernik' %}
+    {% if projekt == 'ulov_mistra' %}
+    <div class="field"><label for="ico">IČO</label><input id="ico" name="ico" value="{{ initial.ico }}"></div>
+    <div class="field"><label for="mesto">Město</label><input id="mesto" name="mesto" value="{{ initial.mesto }}"></div>
+    <div class="field"><label for="cast_obce">Část obce</label><input id="cast_obce" name="cast_obce" value="{{ initial.cast_obce }}"></div>
+    <div class="field field-full"><label for="adresa">Adresa</label><textarea id="adresa" name="adresa" rows="2">{{ initial.adresa }}</textarea></div>
+    <div class="field"><label for="latitude">Zeměpisná šířka</label><input id="latitude" name="latitude" value="{{ initial.latitude }}"></div>
+    <div class="field"><label for="longitude">Zeměpisná délka</label><input id="longitude" name="longitude" value="{{ initial.longitude }}"></div>
+    {% include "klienti_ulov_profese_widget.html" %}
+    {% elif projekt == 'modernik' %}
     <div class="field"><label for="ico">IČO</label><input id="ico" name="ico" value="{{ initial.ico }}"></div>
     <div class="field"><label for="mesto">Město</label><input id="mesto" name="mesto" value="{{ initial.mesto }}"></div>
     <div class="field"><label for="cast_obce">Část obce</label><input id="cast_obce" name="cast_obce" value="{{ initial.cast_obce }}"></div>
@@ -52,7 +60,7 @@
       </select>
     </div>
     {% endif %}
-    <div class="field"><label for="poznamka">Poznámka</label><textarea id="poznamka" name="poznamka" rows="3">{{ initial.poznamka }}</textarea></div>
+    <div class="field {% if projekt == 'ulov_mistra' %}field-full{% endif %}"><label for="poznamka">Poznámka</label><textarea id="poznamka" name="poznamka" rows="{% if projekt == 'ulov_mistra' %}5{% else %}3{% endif %}">{{ initial.poznamka }}</textarea></div>
     <div class="field"><label for="stav">Status</label>
       <select id="stav" name="stav">
         {% for s in stavy %}<option value="{{ s.kod }}" {% if initial.stav == s.kod %}selected{% endif %}>{{ s.label }}</option>{% endfor %}

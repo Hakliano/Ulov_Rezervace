@@ -1,9 +1,11 @@
 PROJEKT_MODERNIK = 'modernik'
 PROJEKT_HYA = 'hya'
+PROJEKT_ULOV_MISTRA = 'ulov_mistra'
 
 PROJEKTY = (
     (PROJEKT_MODERNIK, 'Moderník'),
     (PROJEKT_HYA, 'HereYouAre'),
+    (PROJEKT_ULOV_MISTRA, 'ULOV MISTRA'),
 )
 
 SYNC_META_MODERNIK = 1

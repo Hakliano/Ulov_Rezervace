@@ -236,6 +236,56 @@ h2 { font-size: 1.15rem; }
 
 .narrow { max-width: 32rem; }
 
+.ulov-klient-form { max-width: 42rem; }
+.ulov-klient-form .field-full textarea,
+.ulov-klient-form .field-full input { width: 100%; }
+
+.profese-tags { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+.profese-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px 4px 10px;
+  border-radius: 999px;
+  background: #e7eef7;
+  border: 1px solid #c5d0de;
+  font-size: 0.9rem;
+}
+.profese-tag-remove {
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  font-size: 1.1rem;
+  line-height: 1;
+  padding: 0 2px;
+  color: #5c6b7e;
+}
+.profese-combo { position: relative; }
+.profese-suggestions {
+  position: absolute;
+  z-index: 20;
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+  width: 100%;
+  max-height: 220px;
+  overflow-y: auto;
+  border: 1px solid #c5d0de;
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: 0 6px 18px rgba(20, 35, 55, 0.12);
+}
+.profese-suggestions li button {
+  width: 100%;
+  text-align: left;
+  border: none;
+  background: transparent;
+  padding: 10px 12px;
+  cursor: pointer;
+  font: inherit;
+}
+.profese-suggestions li button:hover { background: #f2f6fb; }
+
 .muted { color: #5c6b7e; margin-top: 0; }
 
 .meta { margin: 0 0 16px; }
